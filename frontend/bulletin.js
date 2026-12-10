@@ -1,12 +1,7 @@
-const allowed = new Set(['P', 'EM', 'STRONG', 'BR']);
-function copyContent(node) {
-  if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.data);
-  const result = allowed.has(node.nodeName) ? document.createElement(node.nodeName.toLowerCase()) : document.createDocumentFragment();
-  for (const child of node.childNodes) result.append(copyContent(child));
-  return result;
-}
+import { buildPublicFragment } from './bulletin-sanitize.js';
+
+// 公开渲染入口：把存稿 HTML 清洗后挂到公开阅读容器。
+// 保留旧签名 renderBulletin(article, text)，历史调用方与测试仍可直接使用。
 export function renderBulletin(article, text) {
-  const input = document.createElement('template');
-  input.innerHTML = text;
-  article.replaceChildren(copyContent(input.content));
+  article.replaceChildren(buildPublicFragment(text, article.ownerDocument || document));
 }

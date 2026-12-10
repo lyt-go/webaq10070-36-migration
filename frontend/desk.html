@@ -1,3 +1,101 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>现场简报编辑台</title></head>
-<body><nav><a href="/">返回工作台</a></nav><main><h1>现场简报编辑台</h1><label>简报正文<textarea id="draft"></textarea></label><button id="save">保存简报</button><article id="published" aria-label="已发布简报"></article></main><script type="module" src="./desk.js"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>现场简报编辑台</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; background: #f5f6f8; color: #1f2329; line-height: 1.7; }
+    nav { display: flex; gap: 16px; align-items: center; padding: 12px 24px; background: #fff; border-bottom: 1px solid #e5e6eb; }
+    nav a { color: #165dff; text-decoration: none; font-size: 14px; }
+    main { max-width: 960px; margin: 0 auto; padding: 24px 20px 64px; }
+    h1 { font-size: 24px; margin: 0 0 16px; }
+    h2 { font-size: 18px; margin: 28px 0 12px; }
+    .card { background: #fff; border: 1px solid #e5e6eb; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+    label.field-label { display: block; font-weight: 600; margin-bottom: 8px; }
+    .hint { font-weight: 400; color: #86909c; font-size: 13px; margin-left: 8px; }
+    textarea#draft { width: 100%; min-height: 220px; padding: 12px; border: 1px solid #c9cdd4; border-radius: 8px; font: 14px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+    textarea#draft:focus { outline: 2px solid #bedaff; border-color: #165dff; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    button { appearance: none; border: 1px solid #165dff; background: #165dff; color: #fff; border-radius: 8px; padding: 8px 18px; font-size: 14px; cursor: pointer; }
+    button.secondary { background: #fff; color: #165dff; }
+    button.ghost { background: #f2f3f5; color: #4e5969; border-color: #e5e6eb; }
+    button.small { padding: 3px 10px; font-size: 12px; border-radius: 6px; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .status { font-size: 14px; border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; border: 1px solid; }
+    .status.migration { background: #e8f3ff; border-color: #bedaff; color: #0e42d2; }
+    .status.ok { background: #e8ffea; border-color: #b7ebc0; color: #0a7a2f; }
+    .status.warn { background: #fff7e8; border-color: #ffd591; color: #ad4e00; }
+    .status[hidden] { display: none !important; }
+    .banner { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .banner .banner-text { flex: 1 1 320px; }
+    article#published { min-height: 96px; border: 1px dashed #c9cdd4; border-radius: 8px; padding: 16px 18px; background: #fcfcfd; overflow-wrap: break-word; }
+    article#published p { margin: 0 0 10px; }
+    article#published p:last-child { margin-bottom: 0; }
+    article#published em { font-style: italic; }
+    .meta { font-size: 12px; color: #86909c; margin: 8px 2px 0; word-break: break-all; }
+    ol#versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    ol#versions li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border: 1px solid #e5e6eb; border-radius: 8px; padding: 10px 14px; background: #fff; }
+    ol#versions li.active { border-color: #165dff; box-shadow: 0 0 0 1px #165dff inset; }
+    .version-title { font-weight: 600; font-size: 14px; min-width: 120px; }
+    .version-meta { color: #86909c; font-size: 12px; flex: 1 1 260px; }
+    .version-preview { color: #4e5969; font-size: 13px; flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    [hidden] { display: none !important; }
+    code { background: #f2f3f5; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/">返回工作台</a>
+    <a href="./bulletin.html">查看公开简报</a>
+    <span style="color:#86909c;font-size:13px;">现场简报 · 存稿迁移版</span>
+  </nav>
+  <main>
+    <h1>现场简报编辑台</h1>
+
+    <p id="migration-status" class="status migration" role="status" aria-live="polite"
+       data-phase="idle" data-migration-state="" data-attempt-count="0" data-public-version-count="0">
+      正在读取浏览器存稿…
+    </p>
+
+    <div id="legacy-banner" class="status warn" role="alert" hidden>
+      <div class="banner">
+        <div class="banner-text" id="legacy-message"></div>
+        <button type="button" class="small" id="adopt-legacy">载入该更正继续编辑</button>
+        <button type="button" class="small ghost" id="dismiss-legacy">保留记录，不载入</button>
+      </div>
+    </div>
+
+    <section class="card">
+      <label class="field-label" for="draft">
+        简报正文（当前编辑稿原文）
+        <span class="hint">可保留 <code>校对说明</code> 等编辑专用备注；它们只留在原稿里，不会进入公开版本。</span>
+      </label>
+      <textarea id="draft" spellcheck="false" placeholder="在这里编写简报正文，支持 &lt;p&gt; &lt;em&gt; &lt;strong&gt; &lt;br&gt; 等格式"></textarea>
+      <div class="actions">
+        <button id="save" type="button">保存简报</button>
+        <button id="save-draft" type="button" class="secondary">仅保存编辑稿</button>
+        <button id="publish" type="button" class="secondary">发布当前稿到公开区</button>
+      </div>
+      <p id="save-status" class="status ok" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>公开版本（读者可见）</h2>
+      <article id="published" aria-label="已发布简报"></article>
+      <p class="meta" id="published-meta"></p>
+      <div class="actions">
+        <button id="back-latest" type="button" class="ghost" hidden>返回最新公开版</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>历史公开版本（可核对）</h2>
+      <ol id="versions" aria-label="历史公开版本列表"></ol>
+    </section>
+  </main>
+  <script type="module" src="./desk.js"></script>
+</body>
+</html>
